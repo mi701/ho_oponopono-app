@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ho'oponopono</title>
+    
+    <!-- PWA設定 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="icon" type="image/png" href="icon.png">
+
+    <!-- フォント: Noto Serif JP (明朝体で落ち着きを演出) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400&display=swap" rel="stylesheet">
+    
+    <!-- スタイル: Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        body {
+            font-family: 'Noto Serif JP', serif;
+            /* ブルーソーラーウォーターのグラデーション */
+            background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+            min-height: 100vh;
+            overflow: hidden; /* スクロール禁止 */
+        }
+
+        /* 入力エリアが消える時のアニメーション */
+        .fade-blur-out {
+            animation: dissolve 2.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+
+        @keyframes dissolve {
+            0% { opacity: 1; filter: blur(0px); transform: scale(1); }
+            100% { opacity: 0; filter: blur(10px); transform: scale(0.95); }
+        }
+
+        /* 言葉が浮かび上がるアニメーション */
+        .float-word {
+            position: absolute;
+            pointer-events: none;
+            opacity: 0;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            animation: floatUp 4s ease-in-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translateY(20px) scale(0.8); }
+            20% { opacity: 1; transform: translateY(0) scale(1); }
+            80% { opacity: 1; transform: translateY(-40px) scale(1); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1.1); }
+        }
+
+        /* ガラスモーフィズムUI */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="text-white flex flex-col items-center justify-center relative select-none">
+
+    <!-- メインコンテンツ -->
+    <div id="app-container" class="w-full max-w-md px-6 z-10 text-center transition-opacity duration-1000">
+        
+        <!-- ロゴ/アイコン -->
+        <div class="mb-8 opacity-80">
+            <img src="icon.png" alt="Drop" class="w-16 h-16 mx-auto drop-shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+        </div>
+
+        <!-- テキスト入力エリア -->
+        <div class="relative group">
+            <textarea 
+                id="memory-input" 
+                class="w-full h-40 bg-transparent text-lg text-center leading-relaxed focus:outline-none placeholder-blue-200/30 resize-none transition-all duration-500"
+                placeholder="手放したい記憶を、&#10;ここに預けてください。"
+            ></textarea>
+            <!-- 下線アニメーション -->
+            <div class="absolute bottom-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-blue-300/30 to-transparent group-focus-within:via-blue-300/80 transition-all duration-700"></div>
+        </div>
+
+        <!-- クリーニングボタン -->
+        <button 
+            id="clean-btn"
+            class="mt-12 px-8 py-3 rounded-full glass-panel text-sm tracking-[0.2em] hover:bg-white/10 active:scale-95 transition-all duration-300 text-blue-100"
+        >
+            CLEAN
+        </button>
+    </div>
+
+    <!-- 完了時のメッセージ（初期は非表示） -->
+    <div id="zero-state" class="fixed inset-0 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-1000 z-0">
+        <h1 class="text-3xl font-light tracking-[0.3em] text-blue-100 drop-shadow-lg">Zero State</h1>
+    </div>
+
+    <script>
+        // PWA Service Worker登録
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js');
+        }
+
+        const phrases = ["ごめんなさい", "許してください", "ありがとう", "愛しています"];
+        const input = document.getElementById('memory-input');
+        const btn = document.getElementById('clean-btn');
+        const container = document.getElementById('app-container');
+        const zeroState = document.getElementById('zero-state');
+
+        btn.addEventListener('click', () => {
+            // 何も入力されてなくてもクリーニングは実行できる（空気の浄化）
+            startCleaning();
+        });
+
+        function startCleaning() {
+            // 1. UIを非アクティブ化
+            input.setAttribute('disabled', 'true');
+            btn.style.opacity = '0';
+            btn.style.pointerEvents = 'none';
+
+            // 2. テキストが水に溶けるアニメーション
+            input.classList.add('fade-blur-out');
+
+            // 3. 4つの言葉をランダムな位置に出現させる
+            let delay = 0;
+            phrases.forEach((text, index) => {
+                setTimeout(() => {
+                    spawnWord(text);
+                }, delay);
+                delay += 800; // 0.8秒ごとに次の言葉
+            });
+
+            // 4. すべて完了後のリセット処理 (アニメーション時間に合わせて調整)
+            setTimeout(() => {
+                showZeroState();
+            }, 4000);
+        }
+
+        function spawnWord(text) {
+            const el = document.createElement('div');
+            el.innerText = text;
+            el.className = 'float-word text-xl md:text-2xl font-light';
+            
+            // 画面内のランダムな位置（中央付近に寄りすぎないように）
+            // 画面幅の10%〜90%の範囲
+            const x = Math.random() * 80 + 10; 
+            const y = Math.random() * 60 + 20;
+            
+            el.style.left = `${x}%`;
+            el.style.top = `${y}%`;
+            
+            document.body.appendChild(el);
+
+            // メモリリーク防止：アニメーション終了後に要素を削除
+            setTimeout(() => {
+                el.remove();
+            }, 4500);
+        }
+
+        function showZeroState() {
+            // コンテナを透明に
+            container.style.opacity = '0';
+            
+            // Zero Stateを表示
+            zeroState.style.opacity = '1';
+
+            // 3秒後に元の状態に戻る
+            setTimeout(() => {
+                resetApp();
+            }, 3000);
+        }
+
+        function resetApp() {
+            // 状態リセット
+            input.value = '';
+            input.classList.remove('fade-blur-out');
+            input.removeAttribute('disabled');
+            
+            zeroState.style.opacity = '0';
+            container.style.opacity = '1';
+            
+            // ボタン復帰
+            setTimeout(() => {
+                btn.style.opacity = '1';
+                btn.style.pointerEvents = 'auto';
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
